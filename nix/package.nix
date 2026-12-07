@@ -9,7 +9,7 @@
   makeBinaryWrapper,
 }:
 let
-  pnpm = pnpm_10.override { nodejs = nodejs_24; };
+  pnpm = pnpm_10.override { nodejs-slim = nodejs_24; };
   root = ../.;
   # Only the inputs the daemon + static web export need. Keeping docs, e2e,
   # specs, etc. out of the source avoids rebuilds when unrelated files change.
