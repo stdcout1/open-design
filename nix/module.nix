@@ -53,6 +53,24 @@ in
       description = "Agent CLIs (and tools) placed on the daemon's PATH.";
     };
 
+    mcp = {
+      authorizedKeys = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = ''
+          SSH public keys allowed to run the Open Design stdio MCP server
+          remotely (`ssh od-mcp@host`). Each key is forced to the MCP command
+          with port/agent/X11 forwarding and PTYs disabled, so it can do
+          nothing else on the host. Leave empty to not create the user.
+        '';
+      };
+      user = mkOption {
+        type = types.str;
+        default = "od-mcp";
+        description = "Login user for remote MCP sessions.";
+      };
+    };
+
     extraEnvironment = mkOption {
       type = types.attrsOf types.str;
       default = { };
@@ -60,7 +78,7 @@ in
     };
   };
 
-  config = mkIf cfg.enable {
+  config = mkIf cfg.enable (lib.mkMerge [ {
     users.users.open-design = {
       isSystemUser = true;
       group = "open-design";
@@ -131,5 +149,27 @@ in
         MemoryMax = "3G";
       };
     };
-  };
+  }
+
+  (mkIf (cfg.mcp.authorizedKeys != [ ]) (
+    let
+      mcpCommand = pkgs.writeShellScript "open-design-mcp" ''
+        exec ${lib.getExe cfg.package} mcp --daemon-url http://127.0.0.1:${toString cfg.port}
+      '';
+    in
+    {
+      users.users.${cfg.mcp.user} = {
+        isSystemUser = true;
+        group = cfg.mcp.user;
+        home = "/var/empty";
+        # Needed so sshd can run the forced command.
+        shell = pkgs.bashInteractive;
+        openssh.authorizedKeys.keys = map (
+          key: ''command="${mcpCommand}",restrict ${key}''
+        ) cfg.mcp.authorizedKeys;
+      };
+      users.groups.${cfg.mcp.user} = { };
+    }
+  ))
+  ]);
 }
